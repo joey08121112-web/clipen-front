@@ -181,6 +181,30 @@ extension ClipboardManager {
         return capturedPasteTarget ?? NSWorkspace.shared.frontmostApplication
     }
 
+    /// Resolves the target app for pastes triggered outside an active popup
+    /// session (MainWindow Return/context menu or a Reference panel). Prefers
+    /// the current frontmost external app, then `lastExternalApp`, falling back
+    /// to a live non-Clipen `capturedPasteTarget` so Clipen never jumps back to
+    /// an unrelated app from an earlier popup session or pastes into itself.
+    func resolvedExternalPasteTarget() -> NSRunningApplication? {
+        let myPID = ProcessInfo.processInfo.processIdentifier
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != myPID {
+            return front
+        }
+        if let external = lastExternalApp,
+           !external.isTerminated,
+           external.processIdentifier != myPID {
+            return external
+        }
+        if let captured = capturedPasteTarget,
+           !captured.isTerminated,
+           captured.processIdentifier != myPID {
+            return captured
+        }
+        return nil
+    }
+
     func activateAndWaitIfNeeded(_ target: NSRunningApplication?, completion: @escaping (Bool) -> Void) {
 
         guard let target else { completion(true); return }
@@ -850,14 +874,12 @@ extension ClipboardManager {
     }
 
     /// Pastes from a Reference panel into the app being worked in. The
-    /// panel never takes focus, so that is the frontmost app. Its buttons
-    /// used `resolvedPasteTarget()`, which prefers the app the POPUP was
-    /// last opened over — often a different one by the time a Reference
-    /// panel is used — so Clipen switched to that app and pasted there.
+    /// panel never takes focus, so that is the frontmost app. If Clipen
+    /// itself happens to be frontmost, fall back to `lastExternalApp` via
+    /// `resolvedExternalPasteTarget()` instead of a stale popup target.
     func pasteFromReferencePanel(itemID: UUID) {
         guard let item = item(id: itemID) else { return }
-        let front = NSWorkspace.shared.frontmostApplication
-        let target = front?.bundleIdentifier == Bundle.main.bundleIdentifier ? capturedPasteTarget : front
+        let target = resolvedExternalPasteTarget()
         recordNudgePaste(kind: .single)
         simulatePaste(item, target: target, position: indexInDisplayItems(id: itemID))
     }
@@ -868,7 +890,7 @@ extension ClipboardManager {
         let position = indexInDisplayItems(id: item.id)
         recordPasteAnalytics(item: item, displayIndex: position)
         recordNudgePaste(kind: .single)
-        simulatePaste(item, target: resolvedPasteTarget(), position: position)
+        simulatePaste(item, target: resolvedExternalPasteTarget(), position: position)
     }
 
 }

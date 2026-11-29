@@ -920,6 +920,12 @@ class ClipboardManager: ObservableObject {
     var transformCycleCount: Int = 0
     var lastAnimatedSelectionChangeAt: Date = .distantPast
     var capturedPasteTarget: NSRunningApplication?
+    /// Most recently activated application other than Clipen itself, kept up
+    /// to date by `startAppAffinityObserver()`. Used when pasting from Clipen's
+    /// own windows (MainWindow, or a Reference panel clicked while Clipen is
+    /// frontmost) so paste returns to the app the user was actually working in
+    /// instead of a stale `capturedPasteTarget` from an earlier popup session.
+    var lastExternalApp: NSRunningApplication?
 
     var lastSpaceKeyTime: Date = .distantPast
     var spaceKeyIsDown = false
@@ -1737,13 +1743,20 @@ class ClipboardManager: ObservableObject {
 
     func startAppAffinityObserver() {
         guard appActivationObserver == nil else { return }
+        if let front = NSWorkspace.shared.frontmostApplication,
+           front.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            lastExternalApp = front
+        }
         appActivationObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification,
             object: nil, queue: .main
         ) { [weak self] note in
             guard let self,
-                  let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  let bundleID = app.bundleIdentifier else { return }
+                  let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
+            if app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+                self.lastExternalApp = app
+            }
+            guard let bundleID = app.bundleIdentifier else { return }
             self.lastReferenceSurfaceBundleID = bundleID
             self.lastReferenceSurfaceCheckAt = Date()
             self.surfaceReferencePanel(forActiveApp: bundleID)
