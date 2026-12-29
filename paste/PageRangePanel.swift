@@ -102,23 +102,21 @@ struct InlinePagePicker: View {
 struct BlinkingCursor: View {
     var period: Double = 0.5
 
-    @State private var visible: Bool = true
-    @State private var timer: Timer? = nil
+    @Environment(\.isWindowVisible) private var windowVisible
+    @State private var visible = true
 
     var body: some View {
         Text("▌")
             .opacity(visible ? 1 : 0)
             .frame(minWidth: 6, alignment: .leading)
-            .onAppear {
-                timer?.invalidate()
-                timer = Timer.scheduledTimer(withTimeInterval: period, repeats: true) { _ in
+            .task(id: windowVisible) {
+                visible = true
+                guard windowVisible else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(period))
+                    guard !Task.isCancelled else { return }
                     visible.toggle()
                 }
-                if let t = timer { RunLoop.main.add(t, forMode: .common) }
-            }
-            .onDisappear {
-                timer?.invalidate()
-                timer = nil
             }
     }
 }
