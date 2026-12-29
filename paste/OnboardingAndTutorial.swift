@@ -2,10 +2,10 @@ import SwiftUI
 import AppKit
 
 struct OnboardingView: View {
+    @Environment(\.isWindowVisible) private var windowVisible
     @State private var step      = 0
     @State private var fade      = true
     @State private var bounce    = false
-    @State private var cycleTimer: Timer? = nil
 
     private let steps: [(icon: String, key: String, title: String, sub: String)] = [
         ("doc.on.clipboard.fill", "⌘C",        "Copy anything",        "Copy text, images, files or URLs anywhere on your Mac"),
@@ -56,27 +56,40 @@ struct OnboardingView: View {
             .padding(.bottom, 28)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { startCycle() }
-        .onDisappear {
-            cycleTimer?.invalidate()
-            cycleTimer = nil
+        .task {
+            withTransaction(\.disablesAnimations, true) {
+                fade = true
+                bounce = false
+            }
+            guard windowVisible else { return }
+            await cycle()
         }
+        // Changing identity cancels the pending sleeps and discards any
+        // in-flight springs, without losing the current step in this view.
+        .id(windowVisible)
     }
 
-    private func startCycle() {
-        cycleTimer?.invalidate()
-        cycleTimer = Timer.scheduledTimer(withTimeInterval: 2.8, repeats: true) { _ in
+    private func cycle() async {
+        let interval = Duration.milliseconds(2800)
+        var nextFade = ContinuousClock.now + interval
+        while !Task.isCancelled {
+            try? await Task.sleep(until: nextFade, clock: .continuous)
+            guard !Task.isCancelled else { return }
+            nextFade = .now + interval
             withAnimation { fade = false }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
-                step = (step + 1) % steps.count
-                withAnimation { fade = true }
-                bounce = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { bounce = false }
-                }
-            }
-            if let t = cycleTimer { RunLoop.main.add(t, forMode: .common) }
+
+            try? await Task.sleep(for: .milliseconds(280))
+            guard !Task.isCancelled else { return }
+            step = (step + 1) % steps.count
+            withAnimation { fade = true }
+            bounce = true
+
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            bounce = false
         }
     }
+}
 
 /// A physical keycap, ported from the marketing site's `.hka` component so the
 /// two surfaces read as one product: a 180° #242424→#1A1A1A face, a dark border
