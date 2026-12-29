@@ -339,6 +339,7 @@ struct Model3DPreview: NSViewRepresentable {
     final class Coordinator {
         var loadedURL: URL?
         var loadToken: UUID?
+        var windowVisible = true
     }
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -349,11 +350,17 @@ struct Model3DPreview: NSViewRepresentable {
         view.backgroundColor = .clear
         view.antialiasingMode = .multisampling4X
         view.scene = SCNScene()
+        context.coordinator.windowVisible = context.environment.isWindowVisible
         Self.loadSceneAsync(url, into: view, coordinator: context.coordinator)
         return view
     }
 
     func updateNSView(_ view: SCNView, context: Context) {
+        let visible = context.environment.isWindowVisible
+        if context.coordinator.windowVisible != visible {
+            context.coordinator.windowVisible = visible
+            view.scene?.isPaused = !visible
+        }
         guard context.coordinator.loadedURL != url else { return }
         Self.loadSceneAsync(url, into: view, coordinator: context.coordinator)
     }
@@ -366,6 +373,8 @@ struct Model3DPreview: NSViewRepresentable {
             let scene = loadScene(url)
             DispatchQueue.main.async { [weak view] in
                 guard let view, coordinator.loadToken == token else { return }
+                // The window may have gone offscreen while the model loaded.
+                scene.isPaused = !coordinator.windowVisible
                 view.scene = scene
                 startAutoRotation(in: view)
             }
@@ -551,7 +560,7 @@ struct ZoomableImagePreview: NSViewRepresentable {
         let imageView = NSImageView()
         if let animatedData, let animated = NSImage(data: animatedData) {
             imageView.image = animated
-            imageView.animates = true
+            imageView.animates = context.environment.isWindowVisible
             scrollView.lastImageDataCount = animatedData.count
         } else if let fullResData {
             imageView.image = image
@@ -573,9 +582,10 @@ struct ZoomableImagePreview: NSViewRepresentable {
     func updateNSView(_ scrollView: FitOnLayoutScrollView, context: Context) {
         guard let imageView = scrollView.documentView as? NSImageView else { return }
         if let animatedData {
+            let visible = context.environment.isWindowVisible
+            if imageView.animates != visible { imageView.animates = visible }
             guard scrollView.lastImageDataCount != animatedData.count else { return }
             imageView.image = NSImage(data: animatedData)
-            imageView.animates = true
             scrollView.lastImageDataCount = animatedData.count
             scrollView.magnification = 1
         } else if let fullResData {

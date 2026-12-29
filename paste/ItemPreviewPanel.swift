@@ -266,7 +266,7 @@ final class ItemPreviewPanel: NSObject, NSPopoverDelegate {
             item.id.uuidString, item.ocrText ?? "", item.aiStructuredText ?? "",
             item.userNote ?? "", item.diffBadge ?? "",
         ])
-        present(AnyView(ItemPreviewView(item: item)),
+        present(AnyView(ItemPreviewView(item: item).tracksWindowVisibility()),
                 width: PreviewSizing.width,
                 height: PreviewSizing.height(for: item),
                 near: popupFrame, anchorPoint: anchorPoint, contentKey: key)
@@ -334,7 +334,8 @@ final class ItemPreviewPanel: NSObject, NSPopoverDelegate {
               near popupFrame: NSRect, anchorPoint: NSPoint? = nil) {
         guard !items.isEmpty else { hide(); return }
         let key = AnyHashable([currentItemID?.uuidString ?? ""] + items.map(\.id.uuidString))
-        present(AnyView(MultiItemPreviewView(items: items, currentItemID: currentItemID)), width: 520, height: 520,
+        let preview = MultiItemPreviewView(items: items, currentItemID: currentItemID)
+        present(AnyView(preview.tracksWindowVisibility()), width: 520, height: 520,
                 near: popupFrame, anchorPoint: anchorPoint, contentKey: key)
     }
 
